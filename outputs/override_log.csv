@@ -1,0 +1,2 @@
+timestamp,service_date,item_id,model_qty,override_qty,reason,expected_cost_model,expected_cost_override,expected_cost_delta
+2026-12-15T13:04:21,2026-11-09,veg_biryani,69,74,DEMO from run_all.py - replace by real overrides made in the app,510.91,530.35,19.44

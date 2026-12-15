@@ -1,0 +1,3 @@
+model,item_id,forecast_mean,p90,recommended_qty
+naive (sales = demand),samosa,100.31624280193905,118.0,103
+censor-aware,samosa,105.12955509591096,136.0,110

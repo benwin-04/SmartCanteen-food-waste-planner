@@ -1,0 +1,9 @@
+FR-01 validation of 216 rows
+  missing columns      : none
+  negative values      : 0
+  sold > prepared      : 0
+  duplicates           : 0
+  balance violations   : 0  (prepared != sold + leftover [+ documented disposal])
+  rows with documented disposal (accepted): 3
+
+Self-test: corrupted 5 rows on purpose -> check flagged 5 rows; all injected rows caught = True
