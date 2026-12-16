@@ -49,21 +49,52 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 def load_and_validate(source: Any) -> pd.DataFrame:
+    """Load the Kaggle university-canteen CSV and normalize its human-readable headers."""
     df = pd.read_csv(source) if not isinstance(source, pd.DataFrame) else source.copy()
-    df = normalize_columns(df)[REQUIRED].copy()
+    def key(value: str) -> str:
+        return "".join(ch.lower() for ch in str(value).replace("\\ufeff", "") if ch.isalnum())
+    aliases = {
+        "Date": {"date", "servicedate", "wastedate", "recorddate"},
+        "Meal": {"meal", "mealtime", "mealtype", "service"},
+        "Canteen_Section": {"canteensection", "section", "canteenarea"},
+        "Food_Category": {"foodcategory", "category", "foodtype"},
+        "Waste_Weight_kg": {"wasteweightkg", "wasteweight", "wastekg", "weightkg"},
+        "Unit_Price_per_kg": {"unitpriceperkg", "priceperkg", "unitpricekg", "pricekg"},
+        "Cost_Loss": {"costloss", "financialloss", "wasteloss", "loss"},
+    }
+    actual = {key(c): c for c in df.columns}
+    rename = {}
+    for canonical, choices in aliases.items():
+        found = next((actual[x] for x in choices if x in actual), None)
+        if found is not None:
+            rename[found] = canonical
+    df = df.rename(columns=rename)
+    required = ["Canteen_Section", "Food_Category", "Waste_Weight_kg", "Unit_Price_per_kg"]
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise ValueError("Dataset columns not recognized: " + ", ".join(missing) +
+                         ". Expected canteen section, food category, waste weight (kg), and unit price per kg.")
+    # This Kaggle table is expected to include date and meal. Do not fabricate timestamps.
+    if "Date" not in df.columns:
+        raise ValueError("The dataset is missing a Date column. A chronological ML validation cannot be performed.")
+    if "Meal" not in df.columns:
+        df["Meal"] = "Unspecified"
+    if "Cost_Loss" not in df.columns:
+        df["Cost_Loss"] = pd.NA
+    df = df[REQUIRED + ["Date", "Meal", "Cost_Loss"]].copy()
     df["Date"] = pd.to_datetime(df["Date"], errors="coerce", dayfirst=True)
     for col in ["Waste_Weight_kg", "Unit_Price_per_kg", "Cost_Loss"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
     df = df.dropna(subset=["Date", "Canteen_Section", "Food_Category", "Waste_Weight_kg", "Unit_Price_per_kg"])
     for col in CAT_COLS:
-        df[col] = df[col].fillna("Unspecified").astype(str).str.strip()
+        df[col] = df[col].astype(str).str.strip()
     if (df[["Waste_Weight_kg", "Unit_Price_per_kg"]] < 0).any().any():
-        raise ValueError("Negative waste or unit price values were found.")
+        raise ValueError("Negative waste or unit-price values were found.")
     if df.empty:
         raise ValueError("No valid records remain after cleaning.")
     df["Date"] = df["Date"].dt.normalize()
     df = df.sort_values("Date").reset_index(drop=True)
-    # The screenshot's Cost Loss column is a deterministic waste x price value.
+    # The screenshot's Cost Loss column is consistent with waste weight × unit price.
     df["Cost_Loss"] = (df["Waste_Weight_kg"] * df["Unit_Price_per_kg"]).round(2)
     return df
 
