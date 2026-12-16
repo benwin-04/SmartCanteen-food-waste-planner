@@ -1,6 +1,0 @@
-,service_date,meal_slot,item_id,units_prepared,units_sold,leftover_units,other_disposal_units,price_band,event_flag,day_type,rain_flag,closure_flag,expected_prepared,gap_units,reason,injected
-7,2026-10-06,lunch,chicken_curry_meal,45,45,5,0,regular,0,normal,0,0,50,-5,prepared != sold + leftover and no disposal documented,True
-99,2026-10-23,snack,samosa,113,113,5,0,regular,0,normal,1,0,118,-5,prepared != sold + leftover and no disposal documented,True
-108,2026-10-26,lunch,veg_biryani,59,59,2,0,regular,0,exam,0,0,61,-2,prepared != sold + leftover and no disposal documented,True
-160,2026-11-04,snack,masala_dosa,75,75,3,0,regular,1,normal,1,0,78,-3,prepared != sold + leftover and no disposal documented,True
-203,2026-11-12,snack,fruit_juice,49,49,2,0,regular,0,normal,0,0,51,-2,prepared != sold + leftover and no disposal documented,True
