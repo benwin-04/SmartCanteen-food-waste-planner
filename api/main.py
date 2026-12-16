@@ -18,7 +18,7 @@ ROOT=Path(__file__).resolve().parents[1]
 DATA=ROOT/"data"/"Dataset Propely.csv"
 MENU=ROOT/"data"/"menu.json"
 app=FastAPI(title="Smart Canteen API",version="1.0")
-app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173"],allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
+app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http://127.0.0.1:5173"],allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
 _model=None
 
 def records():
@@ -32,7 +32,8 @@ def menu_read():
         try: return json.loads(MENU.read_text(encoding="utf-8"))
         except Exception: pass
     df=records()
-    return {str(x):{"category":str(x),"price_per_kg":float(df.loc[df.Food_Category==x,"Unit_Price_per_kg"].median())}
+    return {str(x).lower().replace(" ","_"):{"name":str(x),"category":str(x),
+            "price_per_kg":float(df.loc[df.Food_Category==x,"Unit_Price_per_kg"].median())}
             for x in sorted(df.Food_Category.unique())}
 
 def menu_write(items):
@@ -81,7 +82,7 @@ def save_menu(item:MenuItem):
     items=menu_read()
     key=item.name.strip().lower().replace(" ","_")
     if not key: raise HTTPException(400,"Menu item name is required")
-    items[key]={"category":item.category,"price_per_kg":item.price_per_kg}
+    items[key]={"name":item.name.strip(),"category":item.category,"price_per_kg":item.price_per_kg}
     menu_write(items)
     return {"items":items}
 
