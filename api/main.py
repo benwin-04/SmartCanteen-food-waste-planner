@@ -2,6 +2,7 @@ from __future__ import annotations
 from pathlib import Path
 from io import BytesIO, StringIO
 import json
+import os
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,7 +17,13 @@ from reportlab.lib.styles import getSampleStyleSheet
 from src.waste_model import load_and_validate, train_best_model, predict_waste
 
 ROOT=Path(__file__).resolve().parents[1]
-DATA=ROOT/"data"/"Dataset Propely.csv"
+DATA_DIR=ROOT/"data"
+DATA=Path(os.getenv("CANTEEN_DATASET", str(DATA_DIR/"food-waste-dataset-from-a-university-canteen.csv")))
+def dataset_path():
+    if DATA.exists(): return DATA
+    candidates=[p for p in DATA_DIR.glob("*.csv") if p.name not in {"canteen_log.csv","_eval_only_true_demand.csv","spot_counts.csv"}]
+    if len(candidates)==1: return candidates[0]
+    return None
 MENU=ROOT/"data"/"menu.json"
 DIST=ROOT/"frontend"/"dist"
 app=FastAPI(title="Smart Canteen API",version="2.0")
@@ -24,9 +31,10 @@ app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http:/
 _model=None
 
 def records():
-    if not DATA.exists():
-        raise HTTPException(503,detail="Real Kaggle dataset not found. Place the downloaded file at data/Dataset Propely.csv. No synthetic fallback is used.")
-    try: return load_and_validate(DATA)
+    path=dataset_path()
+    if path is None:
+        raise HTTPException(503,detail="The requested Kaggle dataset is not installed. Run the Kaggle download command in README.md and place its CSV in data/. No synthetic fallback is used.")
+    try: return load_and_validate(path)
     except Exception as e: raise HTTPException(422,detail=f"Dataset validation failed: {e}")
 
 def menu_read():
@@ -50,7 +58,8 @@ class MenuItem(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"status":"ok","dataset_exists":DATA.exists(),"dataset_path":"data/Dataset Propely.csv",
+    path=dataset_path()
+    return {"status":"ok","dataset_exists":path is not None,"dataset_path":str(path.relative_to(ROOT)) if path else None,
             "dataset_source":"Kaggle: Food Waste Dataset from a University Canteen"}
 
 @app.get("/api/overview")
