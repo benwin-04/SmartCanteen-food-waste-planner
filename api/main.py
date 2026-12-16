@@ -5,7 +5,8 @@ import json
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -17,13 +18,14 @@ from src.waste_model import load_and_validate, train_best_model, predict_waste
 ROOT=Path(__file__).resolve().parents[1]
 DATA=ROOT/"data"/"Dataset Propely.csv"
 MENU=ROOT/"data"/"menu.json"
-app=FastAPI(title="Smart Canteen API",version="1.0")
+DIST=ROOT/"frontend"/"dist"
+app=FastAPI(title="Smart Canteen API",version="2.0")
 app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http://127.0.0.1:5173"],allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
 _model=None
 
 def records():
     if not DATA.exists():
-        raise HTTPException(503,detail="Real dataset missing. Put Dataset Propely.csv inside the project's data folder.")
+        raise HTTPException(503,detail="Real Kaggle dataset not found. Place the downloaded file at data/Dataset Propely.csv. No synthetic fallback is used.")
     try: return load_and_validate(DATA)
     except Exception as e: raise HTTPException(422,detail=f"Dataset validation failed: {e}")
 
@@ -31,23 +33,25 @@ def menu_read():
     if MENU.exists():
         try: return json.loads(MENU.read_text(encoding="utf-8"))
         except Exception: pass
-    df=records()
+    d=records()
     return {str(x).lower().replace(" ","_"):{"name":str(x),"category":str(x),
-            "price_per_kg":float(df.loc[df.Food_Category==x,"Unit_Price_per_kg"].median())}
-            for x in sorted(df.Food_Category.unique())}
+        "price_per_kg":float(d.loc[d.Food_Category==x,"Unit_Price_per_kg"].median())}
+        for x in sorted(d.Food_Category.unique())}
 
 def menu_write(items):
     MENU.parent.mkdir(parents=True,exist_ok=True)
     MENU.write_text(json.dumps(items,indent=2),encoding="utf-8")
 
 class MenuItem(BaseModel):
-    name:str
-    category:str
-    price_per_kg:float
+    key: str | None = None
+    name: str
+    category: str
+    price_per_kg: float
 
 @app.get("/api/health")
 def health():
-    return {"status":"ok","dataset_exists":DATA.exists(),"dataset_path":"data/Dataset Propely.csv"}
+    return {"status":"ok","dataset_exists":DATA.exists(),"dataset_path":"data/Dataset Propely.csv",
+            "dataset_source":"Kaggle: Food Waste Dataset from a University Canteen"}
 
 @app.get("/api/overview")
 def overview():
@@ -80,7 +84,7 @@ def get_menu(): return {"items":menu_read()}
 @app.post("/api/menu")
 def save_menu(item:MenuItem):
     items=menu_read()
-    key=item.name.strip().lower().replace(" ","_")
+    key=(item.key or item.name).strip().lower().replace(" ","_")
     if not key: raise HTTPException(400,"Menu item name is required")
     items[key]={"name":item.name.strip(),"category":item.category,"price_per_kg":item.price_per_kg}
     menu_write(items)
@@ -124,7 +128,7 @@ def train_model():
     try:
       _model=train_best_model(d)
       return {"model":_model.model_name,"metrics":_model.metrics,"comparison":_model.comparison.to_dict("records"),
-        "warning":"Treat forecasts as experimental: current historical fields have limited predictive signal."}
+        "warning":"This dataset has no meals-served, quantity-prepared or sales columns. This model estimates waste weight only; treat predictions as experimental."}
     except Exception as e: raise HTTPException(400,str(e))
 
 @app.post("/api/model/predict")
@@ -137,3 +141,13 @@ def predict(payload:dict):
         "Waste_Weight_kg":0,"Cost_Loss":0}])
       return predict_waste(_model,row).to_dict("records")[0]
     except Exception as e: raise HTTPException(400,str(e))
+
+# Serve the production React build from the same origin for a single-window deployment.
+if DIST.exists():
+    app.mount("/assets",StaticFiles(directory=DIST/"assets"),name="assets")
+
+@app.get("/{full_path:path}")
+def frontend(full_path:str):
+    index=DIST/"index.html"
+    if index.exists(): return FileResponse(index)
+    raise HTTPException(404,"Frontend is not built. Run npm install and npm run build inside frontend/.")
