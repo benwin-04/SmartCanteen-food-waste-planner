@@ -22,7 +22,7 @@ def test_validation_recomputes_derived_cost():
 
 
 def test_validation_rejects_missing_required_columns():
-    with pytest.raises(ValueError, match="Missing required columns"):
+    with pytest.raises(ValueError, match="Dataset columns not recognized"):
         load_and_validate(pd.DataFrame({"Date": ["2025-01-01"]}))
 
 
