@@ -9,3 +9,4 @@ fastapi>=0.110
 uvicorn[standard]>=0.27
 reportlab>=4.0
 kaggle>=1.6
+kaggle>=1.6
