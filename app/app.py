@@ -195,7 +195,9 @@ with tabs[0]:
     next_rows["price_band"] = "promo" if promo_flag else "regular"
     next_rows["event_flag"],next_rows["day_type"],next_rows["rain_flag"] = int(event_flag),day_type,int(rain_flag)
     penalties = {i:st.session_state.menu_items[i]["shortage_penalty"]*penalty_mult for i in next_rows["item_id"]}
-    preview = recommend(demand_model,next_rows,cfg,penalty_override=penalties)
+    preview_cfg=copy.deepcopy(cfg)
+    preview_cfg["items"]={i:st.session_state.menu_items[i] for i in forecast_items}
+    preview = recommend(demand_model,next_rows,preview_cfg,penalty_override=penalties)
     st.dataframe(preview[["item_id","mean_demand","recommended_qty","shelf_life_cap","exp_total_cost"]].round(1),
                  use_container_width=True,hide_index=True)
 
@@ -252,7 +254,10 @@ with tabs[1]:
     if menu:
         remove = st.selectbox("Remove menu item",["—"]+list(menu.keys()))
         if st.button("Remove selected item",disabled=remove=="—"):
-            if len(menu)<=1: st.error("At least one menu item is required.")
+            supported = [i for i in menu if i in cfg["items"]]
+            if remove in cfg["items"] and len(supported)<=1:
+                st.error("Keep at least one original model-supported menu item for demand forecasting.")
+            elif len(menu)<=1: st.error("At least one menu item is required.")
             else:
                 st.session_state.menu_items.pop(remove,None)
                 MENU_PATH.write_text(json.dumps(st.session_state.menu_items,indent=2),encoding="utf-8")
@@ -347,7 +352,7 @@ with tabs[3]:
             st.session_state["waste_model_ready"]=True
         if st.session_state.get("waste_model_ready"):
             try:
-                model=fit_waste(hist.to_json(orient="records",date_format="iso"))
+                model=fit_waste(waste_df.to_json(orient="records",date_format="iso"))
                 a,b,c=st.columns(3)
                 a.metric("Model",model.model_name)
                 b.metric("Validation MAE",f"{model.metrics['MAE (kg)']:.3f} kg")
