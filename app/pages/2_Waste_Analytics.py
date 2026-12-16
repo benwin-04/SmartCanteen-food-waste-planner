@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import base64
-import bz2
 from io import BytesIO
 from pathlib import Path
 import sys
@@ -38,18 +36,11 @@ div.stButton > button, div.stDownloadButton > button {border-radius:10px;font-we
 """, unsafe_allow_html=True)
 
 DATA_PATH = REPO_ROOT / "data" / "Dataset Propely.csv"
-DATA_B64_PATH = REPO_ROOT / "data" / "Dataset_Propely.csv.bz2.b64"
 
 
 @st.cache_data(show_spinner=False)
 def load_default_data(path: str, modified: float):
     return load_and_validate(path)
-
-
-@st.cache_data(show_spinner=False)
-def load_embedded_data(encoded: str):
-    raw = bz2.decompress(base64.b64decode(encoded.encode("ascii")))
-    return load_and_validate(pd.read_csv(BytesIO(raw)))
 
 
 def get_data():
@@ -63,12 +54,7 @@ def get_data():
             st.sidebar.error(str(exc))
     if DATA_PATH.exists():
         return load_default_data(str(DATA_PATH), DATA_PATH.stat().st_mtime), "Dataset Propely.csv"
-    if DATA_B64_PATH.exists():
-        try:
-            return load_embedded_data(DATA_B64_PATH.read_text(encoding="ascii")), "Dataset Propely.csv (compressed repository copy)"
-        except Exception as exc:
-            st.sidebar.error(f"Bundled dataset could not be decoded: {exc}")
-    st.error("No usable dataset found. Upload Dataset Propely.csv or another CSV with the required columns in the sidebar.")
+    st.error("No dataset file found. Add data/Dataset Propely.csv to the repository or upload Dataset Propely.csv in the sidebar.")
     st.stop()
 
 
