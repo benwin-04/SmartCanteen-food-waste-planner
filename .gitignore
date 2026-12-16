@@ -9,3 +9,8 @@ venv/
 *.cbm
 *.pkl
 *.joblib
+frontend/node_modules/
+frontend/dist/
+data/*.csv
+data/menu.json
+outputs/
