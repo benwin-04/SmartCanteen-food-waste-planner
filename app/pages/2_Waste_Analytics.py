@@ -64,8 +64,11 @@ def get_data():
     if DATA_PATH.exists():
         return load_default_data(str(DATA_PATH), DATA_PATH.stat().st_mtime), "Dataset Propely.csv"
     if DATA_B64_PATH.exists():
-        return load_embedded_data(DATA_B64_PATH.read_text(encoding="ascii")), "Dataset Propely.csv (compressed repository copy)"
-    st.error("No dataset found. Upload a CSV with the required columns.")
+        try:
+            return load_embedded_data(DATA_B64_PATH.read_text(encoding="ascii")), "Dataset Propely.csv (compressed repository copy)"
+        except Exception as exc:
+            st.sidebar.error(f"Bundled dataset could not be decoded: {exc}")
+    st.error("No usable dataset found. Upload Dataset Propely.csv or another CSV with the required columns in the sidebar.")
     st.stop()
 
 
