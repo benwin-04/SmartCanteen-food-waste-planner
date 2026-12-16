@@ -189,7 +189,8 @@ with tabs[0]:
     else:
         st.info("Import your food-waste CSV from the sidebar or Data & Settings to activate waste charts and KPIs. Demand planning is available using the bundled service log.")
     st.markdown("#### Next service snapshot")
-    next_rows = pd.DataFrame({"service_date":pd.Timestamp(service_date),"item_id":list(st.session_state.menu_items)})
+    forecast_items = [i for i in st.session_state.menu_items if i in cfg["items"]]
+    next_rows = pd.DataFrame({"service_date":pd.Timestamp(service_date),"item_id":forecast_items})
     next_rows["meal_slot"] = next_rows["item_id"].map(lambda i:st.session_state.menu_items[i]["meal_slot"])
     next_rows["price_band"] = "promo" if promo_flag else "regular"
     next_rows["event_flag"],next_rows["day_type"],next_rows["rain_flag"] = int(event_flag),day_type,int(rain_flag)
@@ -264,12 +265,15 @@ with tabs[1]:
 with tabs[2]:
     st.markdown('<div class="section-head">Demand forecasting & preparation planner</div>',unsafe_allow_html=True)
     st.caption(f"Censor-aware Negative Binomial GLM · trained on {demand_model.n_train_} item-services · {demand_model.n_censored_} sold-out observations treated as lower bounds.")
-    rows = pd.DataFrame({"service_date":pd.Timestamp(service_date),"item_id":list(st.session_state.menu_items)})
+    forecast_items = [i for i in st.session_state.menu_items if i in cfg["items"]]
+    rows = pd.DataFrame({"service_date":pd.Timestamp(service_date),"item_id":forecast_items})
     rows["meal_slot"]=rows["item_id"].map(lambda i:st.session_state.menu_items[i]["meal_slot"])
     rows["price_band"]="promo" if promo_flag else "regular"
     rows["event_flag"],rows["day_type"],rows["rain_flag"]=int(event_flag),day_type,int(rain_flag)
     penalties={i:st.session_state.menu_items[i]["shortage_penalty"]*penalty_mult for i in rows["item_id"]}
-    rec=recommend(demand_model,rows,cfg,penalty_override=penalties)
+    active_cfg=copy.deepcopy(cfg)
+    active_cfg["items"]={i:st.session_state.menu_items[i] for i in forecast_items}
+    rec=recommend(demand_model,rows,active_cfg,penalty_override=penalties)
     display=rec[["item_id","mean_demand","p10","p90","critical_ratio","shelf_life_cap","recommended_qty",
                  "exp_waste_cost","exp_lost_sales_cost","exp_total_cost","cap_binding"]].copy()
     display.columns=["Menu item","Mean demand","P10","P90","Critical ratio","Shelf-life cap","Recommended prep",
@@ -286,7 +290,7 @@ with tabs[2]:
     fig.update_layout(title="Demand uncertainty and recommended preparation",xaxis_title="Units",
         yaxis_title="",paper_bgcolor="white",plot_bgcolor="white",height=360)
     st.plotly_chart(fig,use_container_width=True)
-    st.info("Recommendations are capped by each menu item's shelf-life preparation limit. Model demand uses the historical service log.")
+    st.info("Recommendations are capped by each menu item's shelf-life preparation limit. Model demand uses the historical service log. Newly added menu items appear in Menu Management but need historical sales/service records before they can be forecast.")
     st.markdown("#### Manager override")
     reason=st.text_input("Reason for changing a recommended quantity",placeholder="e.g. college festival announced")
     cols=st.columns(min(3,len(rec)))
@@ -302,7 +306,7 @@ with tabs[2]:
         else:
             for item in changed:
                 result=log_override(demand_model,rows[rows["item_id"]==item].iloc[0],overrides[item],
-                                    reason,cfg,penalty_override=penalties)
+                                    reason,active_cfg,penalty_override=penalties)
                 st.success(f"{item}: {result['model_qty']} → {result['override_qty']} · expected cost change ₹{result['expected_cost_delta']:+.2f}")
     if OVERRIDE_LOG.exists():
         with st.expander("Manager override history"):
