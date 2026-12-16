@@ -10,7 +10,7 @@ Install the Kaggle CLI and configure your Kaggle API token (Kaggle account → S
 
 ```bash
 pip install kaggle
-python -m kaggle datasets download -d rahuljangir78/food-waste-dataset-from-a-university-canteen -p data --unzip
+kaggle datasets download rahuljangir78/food-waste-dataset-from-a-university-canteen -p data --unzip
 ```
 
 Keep the downloaded CSV in `data/`. If the dataset contains one CSV, the API discovers it automatically. To select a particular CSV when multiple files exist, set `CANTEEN_DATASET=data/your-file.csv`.
