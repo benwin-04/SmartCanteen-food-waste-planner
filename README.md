@@ -1,61 +1,65 @@
 # Smart Canteen Food Waste Planner
 
-A React + Vite dashboard backed by FastAPI for real university-canteen food-waste analysis.
+React + Vite frontend, FastAPI backend, and a machine-learning workflow trained only on the real Kaggle dataset **Food Waste Dataset from a University Canteen**.
 
-## Dataset (real Kaggle data only)
+## 1. Download the real dataset
 
-Primary source: [Food Waste Dataset from a University Canteen](https://www.kaggle.com/datasets/rahuljangir78/food-waste-dataset-from-a-university-canteen).
+Dataset: https://www.kaggle.com/datasets/rahuljangir78/food-waste-dataset-from-a-university-canteen
 
-The app does not generate, substitute, or silently mix synthetic records. Download the Kaggle dataset and place its CSV at `data/Dataset Propely.csv`.
+Install the Kaggle CLI and configure your Kaggle API token (Kaggle account → Settings → API → Create New Token). Then run:
 
-### Download on Windows
-
-1. Install the Kaggle CLI: `py -m pip install kaggle`.
-2. Configure your Kaggle API token using Kaggle's Account > API instructions.
-3. Run:
-
-```powershell
-kaggle datasets download -d rahuljangir78/food-waste-dataset-from-a-university-canteen -p data --unzip
+```bash
+pip install kaggle
+python -m kaggle datasets download -d rahuljangir78/food-waste-dataset-from-a-university-canteen -p data --unzip
 ```
 
-4. Rename the downloaded dataset CSV to `Dataset Propely.csv` (if its filename differs).
+Keep the downloaded CSV in `data/`. If the dataset contains one CSV, the API discovers it automatically. To select a particular CSV when multiple files exist, set `CANTEEN_DATASET=data/your-file.csv`.
 
-The loader normalizes common Kaggle column spellings such as `Canteen Section`, `Food Category`, `Waste Weight kg`, `Unit Price per kg` and `Cost Loss`. It requires a date column for chronological validation. If Meal is not supplied, it is labeled `Unspecified`; cost loss is recalculated as waste weight × unit price.
+**No generated or synthetic CSV is used as a fallback.** The old generated demand examples are not used by the React application.
 
-## Run locally (Windows)
+## 2. Run the application
 
-Terminal 1 — backend:
+### Windows
 
 ```powershell
-py -m venv .venv
+python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
+cd frontend
+npm install
+npm run build
+cd ..
 uvicorn api.main:app --reload
 ```
 
-Terminal 2 — React frontend:
+Open http://127.0.0.1:8000.
 
-```powershell
+For frontend development, run the API in one terminal with `uvicorn api.main:app --reload`, then in another terminal:
+
+```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173. For a single-origin production build, run `npm run build` in `frontend`, then start the API with `uvicorn api.main:app`.
+Open http://localhost:5173.
 
-## Features
+## 3. Dataset and model
 
-- Dashboard KPIs and daily/category/meal/section waste charts.
-- Food-category menu and reference price management.
-- CatBoost and Random Forest regression compared against a category-median baseline.
-- Chronological 80/20 holdout validation with MAE, RMSE and R².
-- Waste estimate with empirical P10–P90 residual range.
-- Historical record filters and full CSV export.
-- PDF summary report and CSV data download.
-- No dataset upload interface.
+The loader accepts the Kaggle dataset's human-readable headers (for example, `Canteen Section`, `Food Category`, `Waste Weight kg`, `Unit Price per kg`, and `Cost Loss`) and normalizes them to the model schema. Date is required for chronological model validation; Meal is retained when present and otherwise marked Unspecified. Cost loss is recalculated as waste kg × unit price per kg.
 
-## Model scope and honest limitations
+The waste-weight target is `Waste_Weight_kg`. CatBoost (when installed) and Random Forest are compared against a category-median baseline. Evaluation uses a chronological holdout from the latest 20% of distinct dates, with MAE, RMSE and R². The best candidate is refitted on all real rows for inference.
 
-The model predicts recorded waste weight (kg), not customer demand or preparation quantities. The supplied dataset fields shown in the Kaggle preview do not include diners, portions prepared, portions sold, or stock-out indicators. Therefore preparation recommendations cannot be learned reliably from this table alone. The app reports validation metrics and includes a category-median baseline; if the ML model does not beat that baseline, treat its predictions as experimental.
+**Important limitation:** this dataset records waste, category, section and price. It does not include diners/attendance, prepared quantity, quantity sold or stock-outs. It can estimate recorded waste weight; it cannot, by itself, learn customer demand or a reliable quantity-to-prepare policy. Forecasts should be treated as experimental and evaluated against later observed waste.
 
-External datasets with different collection protocols should be benchmarked separately rather than concatenated into this canteen table.
+## 4. Application features
+
+- React dashboard with food-waste KPIs and charts.
+- Menu/category reference management.
+- Waste analytics and train/evaluate model action.
+- Waste prediction with P10–P90 residual range and estimated cost loss.
+- Searchable and filterable historical records.
+- PDF summary and CSV export downloads.
+- No dataset upload control in the React application.
+
+The React build is served by FastAPI from the same origin in production. The Streamlit prototype is no longer the launch path.
