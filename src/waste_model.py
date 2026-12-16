@@ -107,8 +107,8 @@ def train_best_model(raw_df: pd.DataFrame) -> TrainedWasteModel:
         cb = CatBoostRegressor(iterations=650, depth=6, learning_rate=0.035,
             loss_function="RMSE", eval_metric="MAE", l2_leaf_reg=5,
             random_seed=42, verbose=False, allow_writing_files=False)
-        cb.fit(X_train, y_train, cat_features=CAT_COLS, eval_set=(X_test, y_test),
-               early_stopping_rounds=70, verbose=False)
+        # Keep the chronological holdout untouched for evaluation (no early stopping on test data).
+        cb.fit(X_train, y_train, cat_features=CAT_COLS, verbose=False)
         candidates.append(("CatBoost Regressor", cb))
     except ImportError:
         pass
@@ -136,8 +136,7 @@ def train_best_model(raw_df: pd.DataFrame) -> TrainedWasteModel:
 
     if best_name == "CatBoost Regressor":
         from catboost import CatBoostRegressor
-        iterations = max(150, getattr(best_model, "best_iteration_", 0) or 650)
-        final_model = CatBoostRegressor(iterations=iterations, depth=6, learning_rate=0.035,
+        final_model = CatBoostRegressor(iterations=650, depth=6, learning_rate=0.035,
             loss_function="RMSE", l2_leaf_reg=5, random_seed=42,
             verbose=False, allow_writing_files=False)
         final_model.fit(data[FEATURES], data["Waste_Weight_kg"], cat_features=CAT_COLS, verbose=False)
