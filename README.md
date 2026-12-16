@@ -32,7 +32,7 @@ When Streamlit starts, use its page navigation to switch between **Demand Planne
 
 ### Waste dataset columns
 
-`Date`, `Meal`, `Canteen_Section`, `Food_Category`, `Waste_Weight_kg`, `Unit_Price_per_kg`, `Cost_Loss`. The repository stores a compressed Base64 copy of the supplied CSV in `data/Dataset_Propely.csv.bz2.b64`; the app decodes it automatically. Upload an ordinary CSV through the UI when updating the data.
+`Date`, `Meal`, `Canteen_Section`, `Food_Category`, `Waste_Weight_kg`, `Unit_Price_per_kg`, `Cost_Loss`. Place the supplied CSV at `data/Dataset Propely.csv`, or upload it through the Waste Analytics page sidebar. The file is not embedded in Git history; this keeps the repository lightweight and avoids committing an unverified transformed copy.
 
 ### Model validation and limitations
 
