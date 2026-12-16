@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
-
+import re
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
@@ -17,29 +17,55 @@ CAT_COLS = ["Meal", "Canteen_Section", "Food_Category"]
 NUM_COLS = ["Unit_Price_per_kg", "day_of_week", "day_of_month", "month", "week_of_year", "is_weekend"]
 FEATURES = CAT_COLS + NUM_COLS
 
+ALIASES = {
+    "date": "Date", "day": "Date", "meal": "Meal", "meal_type": "Meal",
+    "canteen_section": "Canteen_Section", "section": "Canteen_Section",
+    "food_category": "Food_Category", "category": "Food_Category",
+    "waste_weight_kg": "Waste_Weight_kg", "waste_weight_kg_": "Waste_Weight_kg",
+    "waste_weight": "Waste_Weight_kg", "unit_price_per_kg": "Unit_Price_per_kg",
+    "unit_price_per_kg_": "Unit_Price_per_kg", "unit_price": "Unit_Price_per_kg",
+    "cost_loss": "Cost_Loss", "cost_loss_": "Cost_Loss"
+}
+
+def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
+    rename = {}
+    for col in df.columns:
+        key = re.sub(r"[^a-z0-9]+", "_", str(col).strip().lower()).strip("_")
+        if key in ALIASES:
+            rename[col] = ALIASES[key]
+    df = df.rename(columns=rename)
+    missing = [c for c in REQUIRED if c not in df.columns]
+    # Some versions of this public dataset omit meal or cost loss. Meal is
+    # represented as an explicit unknown category; cost loss is derived below.
+    if "Meal" in missing:
+        df["Meal"] = "Unspecified"
+        missing.remove("Meal")
+    if "Cost_Loss" in missing:
+        df["Cost_Loss"] = np.nan
+        missing.remove("Cost_Loss")
+    if missing:
+        raise ValueError("Missing required dataset columns: " + ", ".join(missing) +
+                         ". Expected Date, Canteen Section, Food Category, Waste Weight kg and Unit Price per kg.")
+    return df
 
 def load_and_validate(source: Any) -> pd.DataFrame:
     df = pd.read_csv(source) if not isinstance(source, pd.DataFrame) else source.copy()
-    missing = [c for c in REQUIRED if c not in df.columns]
-    if missing:
-        raise ValueError("Missing required columns: " + ", ".join(missing))
-    df = df[REQUIRED].copy()
-    df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
+    df = normalize_columns(df)[REQUIRED].copy()
+    df["Date"] = pd.to_datetime(df["Date"], errors="coerce", dayfirst=True)
     for col in ["Waste_Weight_kg", "Unit_Price_per_kg", "Cost_Loss"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
-    df = df.dropna(subset=REQUIRED)
+    df = df.dropna(subset=["Date", "Canteen_Section", "Food_Category", "Waste_Weight_kg", "Unit_Price_per_kg"])
     for col in CAT_COLS:
-        df[col] = df[col].astype(str).str.strip()
-    if (df[["Waste_Weight_kg", "Unit_Price_per_kg", "Cost_Loss"]] < 0).any().any():
-        raise ValueError("Negative waste, price or cost values were found.")
+        df[col] = df[col].fillna("Unspecified").astype(str).str.strip()
+    if (df[["Waste_Weight_kg", "Unit_Price_per_kg"]] < 0).any().any():
+        raise ValueError("Negative waste or unit price values were found.")
     if df.empty:
         raise ValueError("No valid records remain after cleaning.")
     df["Date"] = df["Date"].dt.normalize()
     df = df.sort_values("Date").reset_index(drop=True)
-    # Cost is a deterministic derived value, not an independent target.
+    # The screenshot's Cost Loss column is a deterministic waste x price value.
     df["Cost_Loss"] = (df["Waste_Weight_kg"] * df["Unit_Price_per_kg"]).round(2)
     return df
-
 
 def add_date_features(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
@@ -50,7 +76,6 @@ def add_date_features(df: pd.DataFrame) -> pd.DataFrame:
     out["week_of_year"] = d.dt.isocalendar().week.astype(int)
     out["is_weekend"] = (d.dt.dayofweek >= 5).astype(int)
     return out
-
 
 def chronological_split(df: pd.DataFrame, test_fraction: float = 0.2):
     dates = np.array(sorted(pd.to_datetime(df["Date"]).dt.normalize().unique()))
@@ -64,25 +89,18 @@ def chronological_split(df: pd.DataFrame, test_fraction: float = 0.2):
         raise ValueError("Not enough date history for a chronological train/test split.")
     return train, test, cutoff
 
-
 def _metrics(y_true, y_pred):
-    return {
-        "MAE (kg)": float(mean_absolute_error(y_true, y_pred)),
-        "RMSE (kg)": float(np.sqrt(mean_squared_error(y_true, y_pred))),
-        "R²": float(r2_score(y_true, y_pred)) if len(y_true) > 1 else float("nan"),
-    }
-
+    return {"MAE (kg)": float(mean_absolute_error(y_true, y_pred)),
+            "RMSE (kg)": float(np.sqrt(mean_squared_error(y_true, y_pred))),
+            "R²": float(r2_score(y_true, y_pred)) if len(y_true) > 1 else float("nan")}
 
 def _rf_pipeline():
     prep = ColumnTransformer([
         ("cat", Pipeline([("imputer", SimpleImputer(strategy="most_frequent")),
                           ("onehot", OneHotEncoder(handle_unknown="ignore"))]), CAT_COLS),
-        ("num", SimpleImputer(strategy="median"), NUM_COLS),
-    ])
+        ("num", SimpleImputer(strategy="median"), NUM_COLS)])
     return Pipeline([("prep", prep), ("model", RandomForestRegressor(
-        n_estimators=350, min_samples_leaf=2, max_features=0.9, random_state=42, n_jobs=-1
-    ))])
-
+        n_estimators=300, min_samples_leaf=2, max_features=0.9, random_state=42, n_jobs=-1))])
 
 @dataclass
 class TrainedWasteModel:
@@ -95,7 +113,6 @@ class TrainedWasteModel:
     residual_bounds: tuple[float, float]
     baseline_mae: float
 
-
 def train_best_model(raw_df: pd.DataFrame) -> TrainedWasteModel:
     data = add_date_features(load_and_validate(raw_df))
     train, test, cutoff = chronological_split(data)
@@ -104,10 +121,9 @@ def train_best_model(raw_df: pd.DataFrame) -> TrainedWasteModel:
     candidates = []
     try:
         from catboost import CatBoostRegressor
-        cb = CatBoostRegressor(iterations=650, depth=6, learning_rate=0.035,
+        cb = CatBoostRegressor(iterations=500, depth=6, learning_rate=0.04,
             loss_function="RMSE", eval_metric="MAE", l2_leaf_reg=5,
-            random_seed=42, verbose=False, allow_writing_files=False)
-        # Keep the chronological holdout untouched for evaluation (no early stopping on test data).
+            random_seed=42, verbose=False, allow_writing_files=False, thread_count=-1)
         cb.fit(X_train, y_train, cat_features=CAT_COLS, verbose=False)
         candidates.append(("CatBoost Regressor", cb))
     except ImportError:
@@ -115,14 +131,12 @@ def train_best_model(raw_df: pd.DataFrame) -> TrainedWasteModel:
     rf = _rf_pipeline()
     rf.fit(X_train, y_train)
     candidates.append(("Random Forest", rf))
-
     rows, fitted = [], []
-    for name, model in candidates:
-        pred = np.maximum(0, model.predict(X_test))
+    for name, fitted_model in candidates:
+        pred = np.maximum(0, fitted_model.predict(X_test))
         met = _metrics(y_test, pred)
         rows.append({"Model": name, **met})
-        fitted.append((name, model, met))
-
+        fitted.append((name, fitted_model, met))
     baseline_map = train.groupby(CAT_COLS)["Waste_Weight_kg"].median()
     global_median = float(y_train.median())
     baseline_pred = [float(baseline_map.get(tuple(row[c] for c in CAT_COLS), global_median))
@@ -132,20 +146,18 @@ def train_best_model(raw_df: pd.DataFrame) -> TrainedWasteModel:
     best_name, best_model, best_metrics = min(fitted, key=lambda item: item[2]["MAE (kg)"])
     baseline_mae = float(comparison.loc[comparison["Model"] == "Category median baseline", "MAE (kg)"].iloc[0])
     residuals = y_test.to_numpy(float) - np.maximum(0, best_model.predict(X_test))
-    residual_bounds = (float(np.quantile(residuals, 0.10)), float(np.quantile(residuals, 0.90)))
-
+    residual_bounds = (float(np.quantile(residuals, .10)), float(np.quantile(residuals, .90)))
     if best_name == "CatBoost Regressor":
         from catboost import CatBoostRegressor
-        final_model = CatBoostRegressor(iterations=650, depth=6, learning_rate=0.035,
+        final_model = CatBoostRegressor(iterations=500, depth=6, learning_rate=.04,
             loss_function="RMSE", l2_leaf_reg=5, random_seed=42,
-            verbose=False, allow_writing_files=False)
+            verbose=False, allow_writing_files=False, thread_count=-1)
         final_model.fit(data[FEATURES], data["Waste_Weight_kg"], cat_features=CAT_COLS, verbose=False)
     else:
         final_model = _rf_pipeline()
         final_model.fit(data[FEATURES], data["Waste_Weight_kg"])
-    return TrainedWasteModel(final_model, best_name, best_metrics, comparison, cutoff, data,
-                             residual_bounds, baseline_mae)
-
+    return TrainedWasteModel(final_model, best_name, best_metrics, comparison, cutoff,
+                             data, residual_bounds, baseline_mae)
 
 def predict_waste(trained: TrainedWasteModel, rows: pd.DataFrame) -> pd.DataFrame:
     x = add_date_features(rows.copy())
