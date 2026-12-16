@@ -81,7 +81,7 @@ def load_and_validate(source: Any) -> pd.DataFrame:
         df["Meal"] = "Unspecified"
     if "Cost_Loss" not in df.columns:
         df["Cost_Loss"] = pd.NA
-    df = df[REQUIRED + ["Date", "Meal", "Cost_Loss"]].copy()
+    df = df[["Date", "Meal", "Canteen_Section", "Food_Category", "Waste_Weight_kg", "Unit_Price_per_kg", "Cost_Loss"]].copy()
     df["Date"] = pd.to_datetime(df["Date"], errors="coerce", dayfirst=True)
     for col in ["Waste_Weight_kg", "Unit_Price_per_kg", "Cost_Loss"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
