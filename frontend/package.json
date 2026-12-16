@@ -1,20 +1,16 @@
 {
   "name": "smart-canteen-ui",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
-  },
+  "scripts": {"dev":"vite","build":"vite build","preview":"vite preview"},
   "dependencies": {
-    "@vitejs/plugin-react": "latest",
-    "vite": "latest",
-    "react": "latest",
-    "react-dom": "latest",
-    "recharts": "latest",
-    "lucide-react": "latest"
+    "@vitejs/plugin-react":"^4.3.4",
+    "vite":"^5.4.14",
+    "react":"^18.3.1",
+    "react-dom":"^18.3.1",
+    "recharts":"^2.15.0",
+    "lucide-react":"^0.468.0"
   },
   "devDependencies": {}
 }
