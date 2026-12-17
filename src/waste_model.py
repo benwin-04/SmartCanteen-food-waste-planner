@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 import re
 import numpy as np
@@ -82,7 +81,10 @@ def load_and_validate(source: Any) -> pd.DataFrame:
     if "Cost_Loss" not in df.columns:
         df["Cost_Loss"] = pd.NA
     df = df[["Date", "Meal", "Canteen_Section", "Food_Category", "Waste_Weight_kg", "Unit_Price_per_kg", "Cost_Loss"]].copy()
-    df["Date"] = pd.to_datetime(df["Date"], errors="coerce", dayfirst=True)
+    parsed = pd.to_datetime(df["Date"], errors="coerce", format="%Y-%m-%d")
+    if parsed.isna().any():  # fall back to day-first formats such as 31/12/2025
+        parsed = parsed.fillna(pd.to_datetime(df["Date"], errors="coerce", dayfirst=True))
+    df["Date"] = parsed
     for col in ["Waste_Weight_kg", "Unit_Price_per_kg", "Cost_Loss"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
     df = df.dropna(subset=["Date", "Canteen_Section", "Food_Category", "Waste_Weight_kg", "Unit_Price_per_kg"])
@@ -132,72 +134,3 @@ def _rf_pipeline():
         ("num", SimpleImputer(strategy="median"), NUM_COLS)])
     return Pipeline([("prep", prep), ("model", RandomForestRegressor(
         n_estimators=300, min_samples_leaf=2, max_features=0.9, random_state=42, n_jobs=-1))])
-
-@dataclass
-class TrainedWasteModel:
-    model: Any
-    model_name: str
-    metrics: dict
-    comparison: pd.DataFrame
-    cutoff: pd.Timestamp
-    history: pd.DataFrame
-    residual_bounds: tuple[float, float]
-    baseline_mae: float
-
-def train_best_model(raw_df: pd.DataFrame) -> TrainedWasteModel:
-    data = add_date_features(load_and_validate(raw_df))
-    train, test, cutoff = chronological_split(data)
-    X_train, y_train = train[FEATURES], train["Waste_Weight_kg"]
-    X_test, y_test = test[FEATURES], test["Waste_Weight_kg"]
-    candidates = []
-    try:
-        from catboost import CatBoostRegressor
-        cb = CatBoostRegressor(iterations=500, depth=6, learning_rate=0.04,
-            loss_function="RMSE", eval_metric="MAE", l2_leaf_reg=5,
-            random_seed=42, verbose=False, allow_writing_files=False, thread_count=-1)
-        cb.fit(X_train, y_train, cat_features=CAT_COLS, verbose=False)
-        candidates.append(("CatBoost Regressor", cb))
-    except ImportError:
-        pass
-    rf = _rf_pipeline()
-    rf.fit(X_train, y_train)
-    candidates.append(("Random Forest", rf))
-    rows, fitted = [], []
-    for name, fitted_model in candidates:
-        pred = np.maximum(0, fitted_model.predict(X_test))
-        met = _metrics(y_test, pred)
-        rows.append({"Model": name, **met})
-        fitted.append((name, fitted_model, met))
-    baseline_map = train.groupby(CAT_COLS)["Waste_Weight_kg"].median()
-    global_median = float(y_train.median())
-    baseline_pred = [float(baseline_map.get(tuple(row[c] for c in CAT_COLS), global_median))
-                     for _, row in test.iterrows()]
-    rows.append({"Model": "Category median baseline", **_metrics(y_test, baseline_pred)})
-    comparison = pd.DataFrame(rows).sort_values("MAE (kg)").reset_index(drop=True)
-    best_name, best_model, best_metrics = min(fitted, key=lambda item: item[2]["MAE (kg)"])
-    baseline_mae = float(comparison.loc[comparison["Model"] == "Category median baseline", "MAE (kg)"].iloc[0])
-    residuals = y_test.to_numpy(float) - np.maximum(0, best_model.predict(X_test))
-    residual_bounds = (float(np.quantile(residuals, .10)), float(np.quantile(residuals, .90)))
-    if best_name == "CatBoost Regressor":
-        from catboost import CatBoostRegressor
-        final_model = CatBoostRegressor(iterations=500, depth=6, learning_rate=.04,
-            loss_function="RMSE", l2_leaf_reg=5, random_seed=42,
-            verbose=False, allow_writing_files=False, thread_count=-1)
-        final_model.fit(data[FEATURES], data["Waste_Weight_kg"], cat_features=CAT_COLS, verbose=False)
-    else:
-        final_model = _rf_pipeline()
-        final_model.fit(data[FEATURES], data["Waste_Weight_kg"])
-    return TrainedWasteModel(final_model, best_name, best_metrics, comparison, cutoff,
-                             data, residual_bounds, baseline_mae)
-
-def predict_waste(trained: TrainedWasteModel, rows: pd.DataFrame) -> pd.DataFrame:
-    x = add_date_features(rows.copy())
-    point = np.maximum(0, trained.model.predict(x[FEATURES]))
-    low_error, high_error = trained.residual_bounds
-    x["Predicted_Waste_kg"] = point
-    x["Waste_P10_kg"] = np.maximum(0, point + low_error)
-    x["Waste_P90_kg"] = np.maximum(x["Waste_P10_kg"], point + high_error)
-    x["Predicted_Cost_Loss"] = point * x["Unit_Price_per_kg"]
-    x["Cost_Loss_P10"] = x["Waste_P10_kg"] * x["Unit_Price_per_kg"]
-    x["Cost_Loss_P90"] = x["Waste_P90_kg"] * x["Unit_Price_per_kg"]
-    return x

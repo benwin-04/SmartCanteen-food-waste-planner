@@ -1,36 +1,113 @@
-import React,{useEffect,useMemo,useState} from "react";
-import {ResponsiveContainer,AreaChart,Area,XAxis,YAxis,Tooltip,CartesianGrid,BarChart,Bar,PieChart,Pie,Cell,Legend} from "recharts";
-import {LayoutDashboard,Utensils,ChartNoAxesCombined,History,FileDown,Leaf,Search,Plus,Trash2,RefreshCw,Download,CalendarDays,IndianRupee,Scale,Database,AlertTriangle,LoaderCircle,Menu as MenuIcon,X} from "lucide-react";
-const nav=[["Dashboard",LayoutDashboard],["Menu Management",Utensils],["Waste Analytics",ChartNoAxesCombined],["Historical Records",History],["Reports",FileDown]],colors=["#167653","#5ca889","#a7cdb8","#d7a45b","#7d9db1"];
-const fmt=n=>new Intl.NumberFormat("en-IN",{maximumFractionDigits:2}).format(Number(n||0)),money=n=>"₹"+fmt(n);
-async function api(url,options={}){const r=await fetch(url,{headers:{"Content-Type":"application/json"},...options});if(!r.ok){let e={};try{e=await r.json()}catch{}throw Error(e.detail||"Request failed")}return r.json()}
-function Metric({label,value,sub,Icon}){return <div className="metric"><div className="metric-top">{label}<span><Icon size={18}/></span></div><strong>{value}</strong><small>{sub}</small></div>}
-function Panel({title,sub,children}){return <section className="panel"><div className="panel-head"><div><h3>{title}</h3><p>{sub}</p></div></div>{children}</section>}
-export default function App(){
-const [page,S]=useState("Dashboard"),[overview,O]=useState(null),[menu,M]=useState({}),[health,H]=useState(null),[err,E]=useState(""),[busy,B]=useState(true),[rows,R]=useState([]),[filters,F]=useState({start:"",end:"",meal:"",category:"",section:""}),[search,Q]=useState(""),[form,G]=useState({name:"",category:"Rice",price_per_kg:2}),[editing,J]=useState(""),[model,Z]=useState(null),[training,T]=useState(false),[prediction,P]=useState(null),[pf,PF]=useState({Date:new Date().toISOString().slice(0,10),Meal:"Lunch",Canteen_Section:"A",Food_Category:"Rice",Unit_Price_per_kg:2}),[mobile,V]=useState(false);
-const load=async()=>{B(true);E("");try{const [h,o,m]=await Promise.all([api("/api/health"),api("/api/overview"),api("/api/menu")]);H(h);O(o);M(m.items||{});PF(p=>({...p,Meal:o.meals?.[0]||p.Meal,Canteen_Section:o.sections?.[0]||p.Canteen_Section,Food_Category:o.categories?.[0]||p.Food_Category}))}catch(e){E(e.message)}finally{B(false)}};
-useEffect(()=>{load()},[]);
-const getRows=async()=>{try{const q=new URLSearchParams(Object.fromEntries(Object.entries(filters).filter(x=>x[1])));R((await api("/api/records?"+q)).rows||[])}catch(e){E(e.message)}};
-useEffect(()=>{if(page==="Historical Records")getRows()},[page,filters]);
-const filtered=useMemo(()=>rows.filter(r=>Object.values(r).some(v=>String(v).toLowerCase().includes(search.toLowerCase()))),[rows,search]);
-const go=p=>{S(p);V(false)};
-const save=async e=>{e.preventDefault();try{const d=await api("/api/menu",{method:"POST",body:JSON.stringify({...form,key:editing||undefined})});M(d.items);G({name:"",category:overview.categories[0],price_per_kg:2});J("")}catch(e){E(e.message)}};
-const remove=async k=>{if(!confirm("Delete this item?"))return;try{M((await api("/api/menu/"+encodeURIComponent(k),{method:"DELETE"})).items)}catch(e){E(e.message)}};
-const train=async()=>{T(true);E("");try{Z(await api("/api/model/train",{method:"POST"}))}catch(e){E(e.message)}finally{T(false)}};
-const predict=async e=>{e.preventDefault();try{P(await api("/api/model/predict",{method:"POST",body:JSON.stringify(pf)}))}catch(e){E(e.message)}};
-if(busy)return <div className="loading"><div className="spinner"/><h2>Smart Canteen</h2><p>Loading real canteen records…</p></div>;
-if(err&&!overview)return <div className="setup"><Leaf size={35}/><h1>Connect your real dataset</h1><p>{err}</p><div className="setup-box">Download the Kaggle dataset using the instructions in README.md, then place its CSV file inside the <code>data/</code> folder.<small>No synthetic data or fallback dataset is used.</small></div><button className="primary" onClick={load}><RefreshCw size={16}/> Retry</button></div>;
-return <div className="shell"><aside className={mobile?"sidebar open":"sidebar"}><div className="brand"><div className="brand-mark"><Leaf/></div><div><b>Smart Canteen</b><small>WASTE INTELLIGENCE</small></div><button className="mobile-close" onClick={()=>V(false)}><X/></button></div><div className="side-label">WORKSPACE</div><nav>{nav.map(([n,I])=><button className={page===n?"nav-item active":"nav-item"} onClick={()=>go(n)} key={n}><I size={18}/>{n}</button>)}</nav><div className="side-bottom"><div className="source-card"><i/> <span><b>Real dataset mode</b><small>Kaggle · University Canteen</small></span></div><small>SMART CANTEEN · V2.0</small></div></aside>{mobile&&<div className="scrim" onClick={()=>V(false)}/>}
-<main><header className="topbar"><button className="mobile-menu" onClick={()=>V(true)}><MenuIcon/></button><div>Workspace <span>/</span> <b>{page}</b></div><div className="top-actions"><span className="live">● LIVE DATA</span><button className="icon-btn" onClick={load}><RefreshCw size={17}/></button></div></header><div className="content">{err&&<div className="notice">{err}<button onClick={()=>E("")}>×</button></div>}
-{page==="Dashboard"&&<><div className="welcome"><div><small> CANTEEN OPERATIONS OVERVIEW</small><h1>Good day. Let's reduce waste.</h1><p>Insights from your university canteen's real food waste records.</p></div><span><CalendarDays size={16}/> {new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})}</span></div><div className="metrics"><Metric label="Total food waste" value={fmt(overview.kpis.total_waste_kg)+" kg"} sub="Across all recorded entries" Icon={Scale}/><Metric label="Estimated cost loss" value={money(overview.kpis.total_cost_loss)} sub="Waste × unit price" Icon={IndianRupee}/><Metric label="Average waste / entry" value={fmt(overview.kpis.average_record_kg)+" kg"} sub="Mean recorded waste weight" Icon={ChartNoAxesCombined}/><Metric label="Historical entries" value={fmt(overview.kpis.records)} sub={overview.kpis.days+" service dates"} Icon={Database}/></div>
-<div className="chart-grid"><Panel title="Daily waste trend" sub="Total kilograms recorded per day"><div className="chart"><ResponsiveContainer><AreaChart data={overview.daily}><defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#16805a" stopOpacity={.2}/><stop offset="100%" stopColor="#16805a" stopOpacity={0}/></linearGradient></defs><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="Date" tick={{fontSize:10}} minTickGap={25}/><YAxis/><Tooltip/><Area type="monotone" dataKey="waste_kg" name="Waste kg" stroke="#16805a" fill="url(#fill)"/></AreaChart></ResponsiveContainer></div></Panel><Panel title="Waste by food category" sub="Category contribution"><div className="chart"><ResponsiveContainer><PieChart><Pie data={overview.category} dataKey="waste_kg" nameKey="Food_Category" innerRadius={55} outerRadius={90}>{overview.category.map((x,i)=><Cell key={x.Food_Category} fill={colors[i%colors.length]}/>)}</Pie><Tooltip/><Legend/></PieChart></ResponsiveContainer></div></Panel></div><div className="chart-grid"><Panel title="Waste by meal" sub="Breakfast, lunch and dinner"><div className="chart short"><ResponsiveContainer><BarChart data={overview.meal}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="Meal"/><YAxis/><Tooltip/><Bar dataKey="waste_kg" fill="#23825e" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer></div></Panel><Panel title="Cost loss by section" sub="Estimated financial impact"><div className="chart short"><ResponsiveContainer><BarChart data={overview.section}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="Canteen_Section"/><YAxis/><Tooltip/><Bar dataKey="cost_loss" fill="#d6a052" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer></div></Panel></div><p className="footnote">Dataset period: {overview.date_min} — {overview.date_max}. Metrics are calculated from the supplied Kaggle dataset.</p></>}
-{page==="Menu Management"&&<><div className="page-title"><div><small> CANTEEN CATALOGUE</small><h1>Menu Management</h1><p>Maintain food categories and reference unit prices.</p></div></div><div className="menu-layout"><Panel title={editing?"Edit menu item":"Add menu item"} sub="Saved locally in the project"><form className="menu-form" onSubmit={save}><label>Name<input required value={form.name} onChange={e=>G({...form,name:e.target.value})} placeholder="Food item name"/></label><label>Category<select value={form.category} onChange={e=>G({...form,category:e.target.value})}>{overview.categories.map(x=><option>{x}</option>)}</select></label><label>Reference price per kg<input type="number" min="0" step=".01" value={form.price_per_kg} onChange={e=>G({...form,price_per_kg:e.target.value})}/></label><button className="primary"><Plus size={16}/>{editing?"Save changes":"Add item"}</button></form></Panel><Panel title="Current menu catalogue" sub={Object.keys(menu).length+" items"}><div className="table-wrap"><table><thead><tr><th>Name</th><th>Category</th><th>Price / kg</th><th>Actions</th></tr></thead><tbody>{Object.entries(menu).map(([k,x])=><tr key={k}><td><b>{x.name}</b></td><td>{x.category}</td><td>{money(x.price_per_kg)}</td><td><button className="text-btn" onClick={()=>{J(k);G({...x})}}>Edit</button><button className="danger-btn" onClick={()=>remove(k)}><Trash2 size={15}/></button></td></tr>)}</tbody></table></div></Panel></div></>}
-{page==="Waste Analytics"&&<><div className="page-title"><div><small>MACHINE LEARNING</small><h1>Waste Analytics</h1><p>Explore trends and train a model to estimate waste weight.</p></div><button className="primary" onClick={train} disabled={training}>{training?<LoaderCircle className="spin"/>:<RefreshCw/>}{training?"Training…":"Train / evaluate model"}</button></div><div className="chart-grid"><Panel title="Waste by category" sub="Total kilograms"><div className="chart"><ResponsiveContainer><BarChart data={overview.category}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="Food_Category"/><YAxis/><Tooltip/><Bar dataKey="waste_kg" fill="#23825e"/></BarChart></ResponsiveContainer></div></Panel><Panel title="Waste by meal" sub="Share of total waste"><div className="chart"><ResponsiveContainer><PieChart><Pie data={overview.meal} dataKey="waste_kg" nameKey="Meal" innerRadius={55} outerRadius={90}>{overview.meal.map((x,i)=><Cell fill={colors[i%colors.length]}/>)}</Pie><Tooltip/><Legend/></PieChart></ResponsiveContainer></div></Panel></div><Panel title="Waste-weight prediction" sub="Train the model on historical records and estimate waste kg."><div className="warning"><AlertTriangle size={18}/>This dataset has no diners, prepared quantities or sales. It predicts waste weight only, not demand or preparation quantities. Prior validation showed weak predictive signal.</div>{model&&<div className="model-result"><b>{model.model}</b>{Object.entries(model.metrics||{}).map(([k,v])=><span>{k}: <b>{Number(v).toFixed(3)}</b></span>)}</div>}<form className="predict-form" onSubmit={predict}><label>Date<input type="date" value={pf.Date} onChange={e=>PF({...pf,Date:e.target.value})}/></label><label>Meal<select value={pf.Meal} onChange={e=>PF({...pf,Meal:e.target.value})}>{overview.meals.map(x=><option>{x}</option>)}</select></label><label>Section<select value={pf.Canteen_Section} onChange={e=>PF({...pf,Canteen_Section:e.target.value})}>{overview.sections.map(x=><option>{x}</option>)}</select></label><label>Category<select value={pf.Food_Category} onChange={e=>PF({...pf,Food_Category:e.target.value})}>{overview.categories.map(x=><option>{x}</option>)}</select></label><label>Unit price / kg<input type="number" min="0" step=".01" value={pf.Unit_Price_per_kg} onChange={e=>PF({...pf,Unit_Price_per_kg:e.target.value})}/></label><button className="primary" disabled={!model}>Predict waste</button></form>{prediction&&<div className="prediction"><div>Predicted waste <b>{fmt(prediction.Predicted_Waste_kg)} kg</b></div><div>Estimated loss <b>{money(prediction.Predicted_Cost_Loss)}</b></div><div>P10–P90 <b>{fmt(prediction.Waste_P10_kg)}–{fmt(prediction.Waste_P90_kg)} kg</b></div></div>}</Panel>{model&&<Panel title="Model comparison" sub="Chronological holdout"><div className="table-wrap"><table><thead><tr>{Object.keys(model.comparison[0]||{}).map(x=><th>{x}</th>)}</tr></thead><tbody>{model.comparison.map(r=><tr>{Object.values(r).map(v=><td>{typeof v==="number"?fmt(v):v}</td>)}</tr>)}</tbody></table></div></Panel>}</>}
-{page==="Historical Records"&&<><div className="page-title"><div><small>REAL DATA EXPLORER</small><h1>Historical Records</h1><p>Filter and search the original canteen observations.</p></div></div><Panel title="Record filters" sub="Filter by date, meal, category and section"><div className="filters"><label>From<input type="date" value={filters.start} onChange={e=>F({...filters,start:e.target.value})}/></label><label>To<input type="date" value={filters.end} onChange={e=>F({...filters,end:e.target.value})}/></label><label>Meal<select value={filters.meal} onChange={e=>F({...filters,meal:e.target.value})}><option value="">All</option>{overview.meals.map(x=><option>{x}</option>)}</select></label><label>Category<select value={filters.category} onChange={e=>F({...filters,category:e.target.value})}><option value="">All</option>{overview.categories.map(x=><option>{x}</option>)}</select></label><label>Section<select value={filters.section} onChange={e=>F({...filters,section:e.target.value})}><option value="">All</option>{overview.sections.map(x=><option>{x}</option>)}</select></label><label>Search<div className="search"><Search size={15}/><input value={search} onChange={e=>Q(e.target.value)} placeholder="Search…"/></div></label></div></Panel><Panel title="Canteen history" sub={filtered.length.toLocaleString("en-IN")+" matching records"}><div className="table-wrap large-table"><table><thead><tr><th>Date</th><th>Meal</th><th>Section</th><th>Category</th><th>Waste kg</th><th>Unit price</th><th>Cost loss</th></tr></thead><tbody>{filtered.slice(0,500).map((r,i)=><tr key={i}><td>{r.Date}</td><td>{r.Meal}</td><td>{r.Canteen_Section}</td><td>{r.Food_Category}</td><td>{fmt(r.Waste_Weight_kg)}</td><td>{money(r.Unit_Price_per_kg)}</td><td>{money(r.Cost_Loss)}</td></tr>)}</tbody></table></div>{filtered.length>500&&<small>Showing first 500. Download CSV for all records.</small>}</Panel></>}
-{page==="Reports"&&<><div className="page-title"><div><small>EXPORT CENTRE</small><h1>Reports & Downloads</h1><p>Download a printable summary or the full historical dataset.</p></div></div><div className="report-grid"><div className="report-card"><div className="report-icon pdf">PDF</div><h3>Food waste summary report</h3><p>KPIs, date range, total cost loss and food category breakdown.</p><a className="primary" href="/api/export.pdf"><Download size={17}/> Download PDF</a></div><div className="report-card"><div className="report-icon csv">CSV</div><h3>Complete historical dataset</h3><p>All validated real records with normalized dates and recalculated cost loss.</p><a className="primary" href="/api/export.csv"><Download size={17}/> Download CSV</a></div></div><p className="footnote">Reports are generated from the fixed Kaggle dataset. No dataset upload control is provided.</p></>}
-</div></main></div>}
+import React, { Suspense, lazy, useEffect, useState } from "react";
+import { BarChart3, FileDown, History, LayoutDashboard, Leaf, Menu as MenuIcon, TrendingUp, Utensils, X } from "lucide-react";
+import { Loading } from "./components/ui.jsx";
+import { getJSON } from "./lib/data.js";
 
+const load = {
+  dashboard: () => import("./tabs/Dashboard.jsx"),
+  menu: () => import("./tabs/Menu.jsx"),
+  predict: () => import("./tabs/Predict.jsx"),
+  history: () => import("./tabs/History.jsx"),
+  model: () => import("./tabs/Model.jsx"),
+  reports: () => import("./tabs/Reports.jsx"),
+};
+const TABS = [
+  { id: "dashboard", label: "Dashboard", Icon: LayoutDashboard },
+  { id: "menu", label: "Menu & costs", Icon: Utensils },
+  { id: "predict", label: "Predict", Icon: TrendingUp },
+  { id: "history", label: "History", Icon: History },
+  { id: "model", label: "Model", Icon: BarChart3 },
+  { id: "reports", label: "Downloads", Icon: FileDown },
+].map((t) => ({ ...t, Page: lazy(load[t.id]) }));
 
-// Bootstrap the React single-page application.
-import { createRoot } from "react-dom/client";
-createRoot(document.getElementById("root")).render(<React.StrictMode><App /></React.StrictMode>);
+// Data each tab needs first. Fetched in parallel with the tab's code, before React even renders.
+const DATA = {
+  dashboard: ["model.json", "waste_log.json"], menu: ["centers.json", "calibration.json"],
+  predict: ["centers.json", "calibration.json", "meta.json", "model.json"], history: ["waste_log.json"],
+  model: ["model.json"], reports: ["model.json", "waste_log.json", "meta.json"],
+};
+const prefetch = (id) => {
+  load[id]();
+  DATA[id].forEach((n) => getJSON(n).catch(() => {}));
+};
+
+const fromHash = () => {
+  const id = window.location.hash.replace(/^#\/?/, "");
+  return TABS.some((t) => t.id === id) ? id : "dashboard";
+};
+
+prefetch(fromHash());
+
+export default function App() {
+  const [page, setPage] = useState(fromHash);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const onHash = () => setPage(fromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  // Warm the other tabs and the shared data once the first screen is up, so tab switches feel instant.
+  useEffect(() => {
+    const warm = () => {
+      Object.values(load).forEach((f) => f());
+      ["model.json", "calibration.json", "centers.json", "waste_log.json"].forEach((n) => getJSON(n).catch(() => {}));
+    };
+    const id = "requestIdleCallback" in window ? window.requestIdleCallback(warm, { timeout: 2500 }) : setTimeout(warm, 1200);
+    return () => ("cancelIdleCallback" in window ? window.cancelIdleCallback(id) : clearTimeout(id));
+  }, []);
+
+  useEffect(() => {
+    document.title = `${TABS.find((t) => t.id === page).label} · Smart Canteen`;
+    window.scrollTo({ top: 0 });
+  }, [page]);
+
+  const go = (id) => {
+    window.location.hash = "/" + id;
+    setOpen(false);
+  };
+  const cur = TABS.find((t) => t.id === page);
+
+  return (
+    <div className="shell">
+      <aside className={"sidebar" + (open ? " open" : "")} aria-label="Main navigation">
+        <div className="brand">
+          <div className="brand-mark"><Leaf size={20} color="#fff" /></div>
+          <div><b>Smart Canteen</b><small>FOOD WASTE PLANNER</small></div>
+          <button className="close-btn" onClick={() => setOpen(false)} aria-label="Close menu"><X size={18} /></button>
+        </div>
+        <div className="side-label">WORKSPACE</div>
+        <nav>
+          {TABS.map(({ id, label, Icon }) => (
+            <a key={id} href={"#/" + id} className={"nav-item" + (page === id ? " active" : "")} aria-current={page === id ? "page" : undefined}
+              onMouseEnter={() => prefetch(id)} onFocus={() => prefetch(id)} onClick={(e) => { e.preventDefault(); go(id); }}>
+              <Icon size={18} aria-hidden="true" /> {label}
+            </a>
+          ))}
+        </nav>
+        <div className="side-bottom">
+          <div className="source-card">
+            <b>Trained on real data</b>
+            Kaggle Food Demand Forecasting (456k weekly records) and the University Canteen waste log (2,600 records).
+          </div>
+          <span>Static site · no server · v3.0</span>
+        </div>
+      </aside>
+      <div className={"scrim" + (open ? " open" : "")} onClick={() => setOpen(false)} />
+      <main>
+        <header className="topbar">
+          <button className="menu-btn" onClick={() => setOpen(true)} aria-label="Open menu"><MenuIcon size={18} /></button>
+          <span className="hide-sm">Workspace /</span> <b>{cur.label}</b>
+          <span className="grow" />
+          <span className="chip">REAL DATA</span>
+        </header>
+        <div className="content">
+          <Suspense fallback={<Loading />}>
+            <cur.Page go={go} />
+          </Suspense>
+        </div>
+      </main>
+    </div>
+  );
+}

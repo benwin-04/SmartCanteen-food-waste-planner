@@ -1,0 +1,1 @@
+{"built":"2026-12-17","demand":{"rows":456548,"centers":77,"meals":51,"series":3597,"forecast_series":3244,"weeks":[1,145],"next_week":146},"waste":{"rows":2600,"days":61,"date_min":"2025-06-11","date_max":"2025-08-10"},"cost_params":{"cost_ratio":0.4,"salvage_ratio":0.0,"penalty_ratio":0.25,"buffer":0.1}}

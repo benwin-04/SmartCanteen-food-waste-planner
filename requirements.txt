@@ -1,9 +1,7 @@
-pandas>=2.0
+# Only needed to (re)train the model and rebuild the website data.
+# The website itself is a static React app and needs no Python at run time.
+pandas>=2.1
 numpy>=1.24
-scikit-learn>=1.3
-catboost>=1.2
-fastapi>=0.110
-uvicorn[standard]>=0.27
-reportlab>=4.0
-kaggle>=1.6
+scikit-learn>=1.4
+scipy>=1.10
 pytest>=8.0
